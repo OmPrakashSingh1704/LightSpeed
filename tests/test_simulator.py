@@ -25,3 +25,23 @@ def test_normalize_handles_all_zero_inputs():
     W_n, v_n, scale = normalize(np.zeros((2, 2)), np.zeros(2))
     assert np.all(W_n == 0)
     assert scale == 0.0 or np.isfinite(scale)
+
+
+from lightspeed.simulator import PhysicalSimulator
+from lightspeed.types import MacRequest
+
+
+def test_simulator_ideal_config_matches_exact_product():
+    W = np.array([[1.0, -2.0, 3.0], [-4.0, 5.0, -6.0]])
+    v = np.array([3.0, -5.0, 2.0])
+    sim = PhysicalSimulator(PhysicsConfig())  # ideal defaults
+    res = sim.mac(MacRequest(W=W, v=v))
+    np.testing.assert_allclose(res.value, W @ v, atol=1e-9)
+    assert res.backend == "simulator"
+    assert res.passes == 2  # ± input split
+
+
+def test_simulator_reports_two_passes():
+    sim = PhysicalSimulator(PhysicsConfig())
+    res = sim.mac(MacRequest(W=np.eye(2), v=np.array([1.0, 1.0])))
+    assert res.passes == 2

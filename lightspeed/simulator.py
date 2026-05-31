@@ -4,6 +4,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .signed import split_sign, weight_to_angle
+from .types import MacRequest, MacResult
+
 
 @dataclass(frozen=True)
 class PhysicsConfig:
@@ -30,3 +33,38 @@ def normalize(W: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray, flo
     v_n = v / v_div
     scale = w_div * v_div
     return W_n, v_n, scale
+
+
+class PhysicalSimulator:
+    """Models the optical MAC pipeline: encode -> Malus multiply -> optical sum -> detect.
+
+    Negative inputs use the ± split (two passes); negative weights use balanced detection.
+    With an ideal PhysicsConfig the pipeline reduces to exact W @ v.
+    """
+
+    name = "simulator"
+
+    def __init__(self, config: PhysicsConfig | None = None) -> None:
+        self.config = config or PhysicsConfig()
+        self._rng = np.random.default_rng(self.config.seed)
+
+    def _detect(self, summed: np.ndarray, full_scale: float) -> np.ndarray:
+        """Detector model. Ideal config returns the input unchanged (overridden in later tasks)."""
+        return summed
+
+    def _one_pass(self, W_n: np.ndarray, v_pos: np.ndarray) -> np.ndarray:
+        """Compute (D+ - D-) per output row for a non-negative input vector."""
+        theta = weight_to_angle(W_n)          # shape (m, n)
+        cos2 = np.cos(theta) ** 2
+        sin2 = np.sin(theta) ** 2
+        d_plus = (cos2 * v_pos).sum(axis=1)   # optical sum onto the + detector
+        d_minus = (sin2 * v_pos).sum(axis=1)  # optical sum onto the - detector
+        n = W_n.shape[1]
+        full_scale = float(n) if n else 1.0
+        return self._detect(d_plus, full_scale) - self._detect(d_minus, full_scale)
+
+    def mac(self, request: MacRequest) -> MacResult:
+        W_n, v_n, scale = normalize(request.W, request.v)
+        v_pos, v_neg = split_sign(v_n)
+        out = self._one_pass(W_n, v_pos) - self._one_pass(W_n, v_neg)
+        return MacResult(value=out * scale, backend=self.name, passes=2)
