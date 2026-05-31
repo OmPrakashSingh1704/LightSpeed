@@ -48,6 +48,16 @@ class HardwareBackend:
 
     def mac(self, request: MacRequest) -> MacResult:
         rows, cols = request.W.shape
+        # The codec clips to [-vmax, vmax]; reject data that would be silently clipped.
+        data_range = max(
+            float(np.max(np.abs(request.W))) if request.W.size else 0.0,
+            float(np.max(np.abs(request.v))) if request.v.size else 0.0,
+        )
+        if data_range > self._vmax:
+            raise ValueError(
+                f"vmax={self._vmax} too small for data range {data_range}; "
+                "increase vmax so the codec does not clip W or v"
+            )
         payload = pack_vector(
             np.concatenate([request.W.reshape(-1), request.v]),
             bits=self._bits,

@@ -21,21 +21,6 @@ class PhysicsConfig:
     seed: int | None = None
 
 
-def normalize(W: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
-    """Scale W and v into [-1, 1] so they can be encoded as bounded light levels.
-
-    Returns (W_n, v_n, scale) where (W_n @ v_n) * scale == W @ v.
-    """
-    w_max = float(np.max(np.abs(W))) if W.size else 0.0
-    v_max = float(np.max(np.abs(v))) if v.size else 0.0
-    w_div = w_max if w_max > 0 else 1.0
-    v_div = v_max if v_max > 0 else 1.0
-    W_n = W / w_div
-    v_n = v / v_div
-    scale = w_div * v_div
-    return W_n, v_n, scale
-
-
 class PhysicalSimulator:
     """Models the optical MAC pipeline: encode -> Malus multiply -> optical sum -> detect.
 
@@ -65,6 +50,8 @@ class PhysicalSimulator:
         cfg = self.config
         encoded = v_pos ** cfg.gamma  # source/LC intensity nonlinearity
 
+        # Balanced detection (cf. signed.balanced_split): D+ ~ cos²θ, D- ~ sin²θ,
+        # so D+ - D- = cos(2θ) = w. Generalized here with the extinction-ratio leakage.
         theta = weight_to_angle(W_n)
         cos2 = np.cos(theta) ** 2
         sin2 = np.sin(theta) ** 2
