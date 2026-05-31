@@ -66,3 +66,40 @@ def test_more_bits_means_less_error():
     err4 = np.max(np.abs(PhysicalSimulator(PhysicsConfig(bits=4)).mac(req).value - exact))
     err10 = np.max(np.abs(PhysicalSimulator(PhysicsConfig(bits=10)).mac(req).value - exact))
     assert err10 < err4
+
+
+def test_noise_is_seeded_and_repeatable():
+    W = np.array([[1.0, 0.5]])
+    v = np.array([1.0, 1.0])
+    req = MacRequest(W=W, v=v)
+    a = PhysicalSimulator(PhysicsConfig(noise_sigma=0.02, seed=42)).mac(req).value
+    b = PhysicalSimulator(PhysicsConfig(noise_sigma=0.02, seed=42)).mac(req).value
+    np.testing.assert_allclose(a, b)  # same seed -> identical
+
+
+def test_noise_changes_result_but_stays_near_truth():
+    W = np.array([[1.0, 0.5], [0.5, 1.0]])
+    v = np.array([1.0, 1.0])
+    req = MacRequest(W=W, v=v)
+    exact = W @ v
+    noisy = PhysicalSimulator(PhysicsConfig(noise_sigma=0.01, seed=1)).mac(req).value
+    assert not np.allclose(noisy, exact)
+    assert np.max(np.abs(noisy - exact)) < 0.3
+
+
+def test_nonlinearity_biases_result_away_from_exact():
+    W = np.array([[1.0, 1.0]])
+    v = np.array([1.0, 0.5])
+    req = MacRequest(W=W, v=v)
+    exact = W @ v
+    nonlin = PhysicalSimulator(PhysicsConfig(gamma=2.0)).mac(req).value
+    assert not np.allclose(nonlin, exact)  # gamma!=1 distorts
+
+
+def test_extinction_reduces_signed_contrast():
+    W = np.array([[-1.0]])
+    v = np.array([1.0])
+    req = MacRequest(W=W, v=v)
+    perfect = PhysicalSimulator(PhysicsConfig()).mac(req).value[0]
+    leaky = PhysicalSimulator(PhysicsConfig(extinction_ratio=10.0)).mac(req).value[0]
+    assert perfect < leaky <= 0.0  # leaky is closer to zero (less negative)

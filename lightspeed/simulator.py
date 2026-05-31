@@ -49,21 +49,34 @@ class PhysicalSimulator:
         self._rng = np.random.default_rng(self.config.seed)
 
     def _detect(self, summed: np.ndarray, full_scale: float) -> np.ndarray:
-        """Detector model: quantize the summed optical power to `bits` ADC levels."""
+        """Detector model: dark current -> quantize -> additive gaussian noise."""
         cfg = self.config
-        x = summed
+        x = summed + cfg.dark_current
         if cfg.bits < 16 and full_scale > 0:
             levels = (1 << cfg.bits) - 1
             x = np.round(x / full_scale * levels) / levels * full_scale
+        if cfg.noise_sigma > 0:
+            x = x + self._rng.normal(0.0, cfg.noise_sigma, size=np.shape(x))
         return x
 
     def _one_pass(self, W_n: np.ndarray, v_pos: np.ndarray) -> np.ndarray:
         """Compute (D+ - D-) per output row for a non-negative input vector."""
-        theta = weight_to_angle(W_n)          # shape (m, n)
+        cfg = self.config
+        encoded = v_pos ** cfg.gamma  # source/LC intensity nonlinearity
+
+        theta = weight_to_angle(W_n)
         cos2 = np.cos(theta) ** 2
         sin2 = np.sin(theta) ** 2
-        d_plus = (cos2 * v_pos).sum(axis=1)   # optical sum onto the + detector
-        d_minus = (sin2 * v_pos).sum(axis=1)  # optical sum onto the - detector
+
+        if np.isfinite(cfg.extinction_ratio):
+            er = cfg.extinction_ratio
+            plus_coef = cos2 + sin2 / er   # imperfect polarizer leaks the orthogonal state
+            minus_coef = sin2 + cos2 / er
+        else:
+            plus_coef, minus_coef = cos2, sin2
+
+        d_plus = (plus_coef * encoded).sum(axis=1)
+        d_minus = (minus_coef * encoded).sum(axis=1)
         n = W_n.shape[1]
         full_scale = float(n) if n else 1.0
         return self._detect(d_plus, full_scale) - self._detect(d_minus, full_scale)
