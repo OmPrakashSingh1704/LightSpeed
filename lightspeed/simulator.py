@@ -49,8 +49,13 @@ class PhysicalSimulator:
         self._rng = np.random.default_rng(self.config.seed)
 
     def _detect(self, summed: np.ndarray, full_scale: float) -> np.ndarray:
-        """Detector model. Ideal config returns the input unchanged (overridden in later tasks)."""
-        return summed
+        """Detector model: quantize the summed optical power to `bits` ADC levels."""
+        cfg = self.config
+        x = summed
+        if cfg.bits < 16 and full_scale > 0:
+            levels = (1 << cfg.bits) - 1
+            x = np.round(x / full_scale * levels) / levels * full_scale
+        return x
 
     def _one_pass(self, W_n: np.ndarray, v_pos: np.ndarray) -> np.ndarray:
         """Compute (D+ - D-) per output row for a non-negative input vector."""

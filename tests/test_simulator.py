@@ -45,3 +45,24 @@ def test_simulator_reports_two_passes():
     sim = PhysicalSimulator(PhysicsConfig())
     res = sim.mac(MacRequest(W=np.eye(2), v=np.array([1.0, 1.0])))
     assert res.passes == 2
+
+
+def test_quantization_introduces_bounded_error():
+    W = np.array([[1.0, 0.5], [0.25, 1.0]])
+    v = np.array([1.0, 1.0])
+    coarse = PhysicalSimulator(PhysicsConfig(bits=4))
+    res = coarse.mac(MacRequest(W=W, v=v))
+    exact = W @ v
+    err = np.max(np.abs(res.value - exact))
+    assert err > 0.0
+    assert err < 0.5
+
+
+def test_more_bits_means_less_error():
+    W = np.array([[1.0, 0.5], [0.25, 1.0]])
+    v = np.array([1.0, 1.0])
+    req = MacRequest(W=W, v=v)
+    exact = W @ v
+    err4 = np.max(np.abs(PhysicalSimulator(PhysicsConfig(bits=4)).mac(req).value - exact))
+    err10 = np.max(np.abs(PhysicalSimulator(PhysicsConfig(bits=10)).mac(req).value - exact))
+    assert err10 < err4
