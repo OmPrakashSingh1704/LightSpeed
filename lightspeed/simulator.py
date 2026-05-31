@@ -17,6 +17,7 @@ class PhysicsConfig:
     gamma: float = 1.0      # source/LC intensity nonlinearity exponent (1.0 = linear)
     dark_current: float = 0.0  # additive detector offset (normalized units)
     extinction_ratio: float = float("inf")  # polarizer quality; inf = perfect
+    input_full_scale: float = 1.0  # fixed DAC range; inputs are fractions of this and clip beyond it
     seed: int | None = None
 
 
@@ -82,7 +83,16 @@ class PhysicalSimulator:
         return self._detect(d_plus, full_scale) - self._detect(d_minus, full_scale)
 
     def mac(self, request: MacRequest) -> MacResult:
-        W_n, v_n, scale = normalize(request.W, request.v)
+        cfg = self.config
+        # Weights auto-fit the modulator's ±1 range (reprogrammed each matrix).
+        W = request.W
+        w_max = float(np.max(np.abs(W))) if W.size else 0.0
+        w_div = w_max if w_max > 0 else 1.0
+        W_n = W / w_div
+        # Inputs pass through a FIXED-range DAC: fractions of input_full_scale, clipped beyond it.
+        ifs = cfg.input_full_scale
+        v_n = np.clip(request.v, -ifs, ifs) / ifs
+        scale = w_div * ifs
         v_pos, v_neg = split_sign(v_n)
         out = self._one_pass(W_n, v_pos) - self._one_pass(W_n, v_neg)
         return MacResult(value=out * scale, backend=self.name, passes=2)

@@ -32,8 +32,9 @@ from lightspeed.types import MacRequest
 
 
 def test_simulator_ideal_config_matches_exact_product():
+    # Inputs must lie within the DAC full-scale (default 1.0); weights auto-fit the modulator.
     W = np.array([[1.0, -2.0, 3.0], [-4.0, 5.0, -6.0]])
-    v = np.array([3.0, -5.0, 2.0])
+    v = np.array([0.3, -0.5, 0.2])
     sim = PhysicalSimulator(PhysicsConfig())  # ideal defaults
     res = sim.mac(MacRequest(W=W, v=v))
     np.testing.assert_allclose(res.value, W @ v, atol=1e-9)
