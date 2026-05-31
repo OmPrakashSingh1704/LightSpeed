@@ -133,6 +133,8 @@ A Python module exposing the **same interface** as the optical core: `mac(W, v) 
 
 The host can target *simulator* or *hardware* interchangeably; regression tests run against the simulator in CI-style fashion.
 
+> **As-built note (fixed-range DAC):** the simulated device treats inputs as fractions of a **fixed** DAC full-scale (clipped beyond it) rather than renormalizing per request — this is what makes the nonlinearity observable and calibration meaningful. Weights auto-fit the modulator's ±1 range. The **Host** owns scaling arbitrary-magnitude inputs into the DAC range and rescaling results. See the implementation-deviations record in the plan doc.
+
 ---
 
 ## 8. Error Handling & Calibration

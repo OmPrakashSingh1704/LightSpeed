@@ -1428,3 +1428,19 @@ These require purchased optics/electronics and are **physical bring-up runbooks*
 **2. Placeholder scan:** Task 13 originally contained throwaway cruft in the ideal-print line; Step 3b removes it explicitly. No `TBD`/`TODO`/"handle edge cases" remain. ✓
 
 **3. Type consistency:** `MacRequest(W, v)`, `MacResult(value, backend, passes)`, `Backend.name`/`.mac`, `PhysicsConfig(bits, noise_sigma, gamma, dark_current, extinction_ratio, seed)`, `split_sign`/`weight_to_angle`/`balanced_split`, `encode_value`/`decode_code`/`pack_vector`/`unpack_vector`, `Transport.exchange`, `Host.compute`/`relative_error` — all referenced consistently across tasks. ✓
+
+---
+
+## Implementation Deviations (as-built, 2026-06-01)
+
+The plan was executed via subagent-driven development; the following deviations were made and committed on branch `lightspeed-software-foundation`:
+
+1. **Fixed-range DAC input model (architectural).** The simulator no longer normalizes inputs per-request by `max|v|` (that hid the gamma nonlinearity and broke calibration). Inputs are now fractions of a fixed `PhysicsConfig.input_full_scale` (default 1.0), clipped beyond it; weights still auto-fit the modulator range. The **Host** scales arbitrary-magnitude input vectors into the DAC range and rescales results. This replaced Task 5's `normalize()` (later removed as dead code) and changed Task 6 `mac()`, Task 9 `CalibratedBackend` (no internal renormalization), Task 11 (in-range test inputs), and Task 12 (Host does the scaling).
+2. **Calibration (Task 9):** original plan was unimplementable (single-channel probe could not observe gamma under per-request normalization). Fixed by the DAC model above; `CalibratedBackend` pre-distorts input magnitudes directly.
+3. **Protocol codec (Task 10):** plan used `levels = (1<<bits)-1`, which failed the 0.0 round-trip tolerance. Changed to `levels = 1<<bits` with boundary saturation to +/-vmax.
+4. **CLI (Task 13):** `main()` now wraps `parse_args` in `try/except SystemExit` so an invalid `--backend` returns exit code 2 (argparse raises rather than returns).
+5. **Final-review fixes:** `HardwareBackend.mac` rejects W/v exceeding the codec vmax (was silent clipping); removed the orphaned `normalize()` helper.
+
+Deferred minors (follow-up): `PhysicsConfig` value validation, `Host` behavior when `input_full_scale < 1.0`, tighter quantization/noise test bounds.
+
+Final state: 34 tests passing across 10 test files.
