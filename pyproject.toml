@@ -12,6 +12,9 @@ dev = ["pytest>=8.0"]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
+[project.scripts]
+lightspeed = "lightspeed.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["lightspeed*"]
 
