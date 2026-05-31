@@ -106,7 +106,7 @@ OPTICAL CORE (photons)    A: LEDs → printed mask → photodiode
 
 ### Optical core
 - **Source:** a polarized laser diode (or LED + polarizer), collimated/expanded to illuminate a panel.
-- **Input vector `v`:** per-channel source intensity ∝ `vᵢ`, set by the FPGA (as in A).
+- **Input vector `v`:** per-channel source intensity ∝ `vᵢ`, set by the FPGA (as in A). Intensity is non-negative, so **negative inputs are handled electronically by a ± split:** decompose `v = v⁺ − v⁻` (both non-negative), run the optical pass twice, and subtract the two results in the FPGA. This keeps precision (vs. a bias offset) at the cost of 2× passes. Combined with signed weights below, the system handles a fully signed matrix × fully signed vector.
 - **Programmable weights via LCD (Pillar 1):** each weight is a liquid-crystal cell that rotates polarization by angle `θ` set by an FPGA voltage. Budget path: a **salvaged small TFT/LCD panel** (strip backlight/polarizers, drive the bare LC layer); premium path: a spatial light modulator (SLM).
 - **Signed weight via PBS + balanced detection (Pillars 2 & 3):** a rotation feeds a PBS so the split between ports encodes sign — `D⁺ − D⁻ ∝ cos²θ − sin²θ = cos(2θ)`. `θ = 45°` → zero weight; `θ < 45°` → positive; `θ > 45°` → negative.
 - **Sum:** all channels' `D⁺` beams onto one photodiode, all `D⁻` onto another; the balanced pair outputs `Σ vᵢ·wᵢ(signed)`.
@@ -146,6 +146,9 @@ The host can target *simulator* or *hardware* interchangeably; regression tests 
 | Mask / LCD transmission ≠ intended weight | Characterize each cell; store measured transfer curve and invert in FPGA |
 | Polarization extinction (B) | Calibrate the `θ → signed-weight` curve empirically; clamp to usable range |
 | Sign-rail imbalance (B) | Periodic zero-weight (`θ=45°`) calibration of the `D⁺/D⁻` baseline |
+| Negative inputs (B) | `± split`: run `v⁺` and `v⁻` passes, subtract in FPGA. Calibrate both passes identically so the subtraction cancels common-mode error |
+
+**Why signs need physical carriers at all.** In a digital computer the sign is free because a number is a *symbol* and "negative" is a convention (e.g. two's complement) layered on always-positive voltages. In the optical core the value *is* a physical magnitude (light power ≥ 0), so there is nothing to reinterpret — a sign requires a real physical "opposite": a second detector whose reading is subtracted (balanced detection, for weights), a second pass (± split, for inputs), or a 180° phase flip in coherent encoding (see §14, Milestone C).
 
 ---
 
@@ -220,7 +223,7 @@ This build will **not** be the world's fastest calculator — it will be slow an
 
 ## 14. Future Work
 
-- **Milestone C:** coherent interferometric core (the commercial method) — only viable with integration / lab access.
+- **Milestone C:** coherent interferometric core (the commercial method) — only viable with integration / lab access. **Signs in C are carried by phase, not by balanced detection:** encode values as field amplitude, represent a negative with a **180° (π) phase flip**, and let interference subtract natively (`E₁ + (−|E₂|)`), reading the sign via homodyne/coherent detection. This is more elegant and is exactly how commercial chips do it, but it requires a coherent laser and **sub-wavelength (~nm) phase stability** — a half-wavelength (~250–300 nm) path drift flips a sign — hence the optical-table/thermal-control/active-stabilization demands that make it impractical free-space and the reason B uses bench-robust balanced detection instead.
 - **Wavelength multiplexing:** multiple colors for added parallelism.
 - **Integration:** a foundry shuttle PIC, if institutional access ever appears.
 - **Workload demos:** run a small neural-network inference layer entirely through the optical MAC.
